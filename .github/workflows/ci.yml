@@ -16,7 +16,8 @@ jobs:
   test:
     name: Test (Ruby ${{ matrix.ruby }} on ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    # Installing the metadata tools has taken 19 minutes on a slow apt mirror.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -64,7 +65,8 @@ jobs:
   coverage:
     name: Coverage floor
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Installing the metadata tools has taken 19 minutes on a slow apt mirror.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ruby/setup-ruby@26e5b7d197ebf60545ee9667bcbace0be11ccaec # v1
