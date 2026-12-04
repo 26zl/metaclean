@@ -274,7 +274,10 @@ class IntegrationTest < Minitest::Test
       system('exiftool', '-q', '-overwrite_original', '-Artist=Jane',
              '-GPSLatitude=59.9', '-GPSLatitudeRef=N',
              '-GPSLongitude=10.7', '-GPSLongitudeRef=E', attachment, exception: true)
-      system('qpdf', base, '--add-attachment', attachment, '--key=private',
+      # Ubuntu's qpdf AppArmor profile only opens .pdf, .json and .qdf files.
+      readable_attachment = File.join(dir, 'secret.json')
+      File.rename(attachment, readable_attachment)
+      system('qpdf', base, '--add-attachment', readable_attachment, '--key=private',
              '--filename=secret.jpg', '--', file, exception: true)
       original = File.binread(file)
 

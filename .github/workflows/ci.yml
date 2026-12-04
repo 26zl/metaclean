@@ -8,10 +8,16 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     name: Test (Ruby ${{ matrix.ruby }} on ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    # Installing the metadata tools has taken 19 minutes on a slow apt mirror.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -46,6 +52,7 @@ jobs:
   lint:
     name: RuboCop
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ruby/setup-ruby@26e5b7d197ebf60545ee9667bcbace0be11ccaec # v1
@@ -58,6 +65,8 @@ jobs:
   coverage:
     name: Coverage floor
     runs-on: ubuntu-latest
+    # Installing the metadata tools has taken 19 minutes on a slow apt mirror.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ruby/setup-ruby@26e5b7d197ebf60545ee9667bcbace0be11ccaec # v1
@@ -73,6 +82,8 @@ jobs:
   format-matrix:
     name: Real-file format matrix
     runs-on: ubuntu-latest
+    # The apt step alone has taken 19 minutes on a slow mirror.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ruby/setup-ruby@26e5b7d197ebf60545ee9667bcbace0be11ccaec # v1
