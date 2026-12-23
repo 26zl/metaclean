@@ -40,7 +40,8 @@ User-controlled symlinks in parent path components are rejected and path
 component identities are pinned from discovery through commit.
 
 Embedded payloads are treated as a separate verification boundary. PDFs and
-Matroska files containing attachments or cover-art streams are rejected because
+Matroska files containing attachments, and MP4/MOV/Matroska files containing
+cover-art streams, are rejected because
 their nested metadata cannot yet be independently verified. A file reported
 clean while such metadata survives is a security issue.
 

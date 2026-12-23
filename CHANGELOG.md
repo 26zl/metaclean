@@ -14,6 +14,22 @@ tags; the compare links at the bottom show the complete diffs.
 
 ### Fixed
 
+- A file is no longer reported clean while it still carries blocks that ExifTool copies through and
+  its re-read cannot see: private PNG chunks, GIF application extensions other than the loop
+  and colour-profile ones, unknown WebP chunks and unknown top-level ISO-BMFF boxes (`uuid`,
+  `XMP_`, and the contents of `free`/`skip`) in MOV/MP4/HEIC. The format is detected from the
+  file content, so a PNG named `.jpg` is covered too. An unparsable container now fails
+  instead of passing.
+- PDF `/PieceInfo`, page and image `/Metadata` streams and `/Thumb` thumbnails are removed
+  before qpdf rebuilds the file; they survived the rebuild and the verification could not
+  read most of them.
+- MP4/MOV files with a cover picture are refused like Matroska files with cover art, instead
+  of keeping the picture and its EXIF.
+- `--in-place` no longer carries the original's identifying extended attributes over to the
+  cleaned file: `com.apple.metadata:*` (download source and date, Finder comment, tags)
+  and `user.*` on macOS, `user.*` on Linux. ACLs, SELinux labels and other system
+  attributes are still preserved. Without `getfattr`/`setfattr` on Linux a warning says the
+  `user.*` attributes were kept.
 - File names beginning with `~` (for example Office lock files such as
   `~$report.docx`) no longer abort the run with `ArgumentError`; paths are made
   absolute without tilde expansion, so the path guard checks the literal file

@@ -38,8 +38,9 @@ It wraps four external tools and routes each file to the right one:
 - **Content-preserving routing:** it keeps image orientation, avoids lossy
   raster paths, keeps PNG pixels, palettes, bit depth and rendering chunks
   byte for byte, and preserves Matroska chapters and languages.
-- **Nested-content guard:** PDFs and Matroska files with attachments or cover
-  art fail closed until their embedded payloads can be independently cleaned.
+- **Nested-content guard:** PDFs and Matroska files with attachments, and
+  MP4/MOV/Matroska files with cover art, fail closed until their embedded
+  payloads can be independently cleaned.
 - **Batch-friendly:** failed, unsupported or unverified files exit non-zero, so
   scripts and CI do not mistake uncertainty for success.
 
@@ -195,6 +196,14 @@ embedded colour profile (`iCCP`) follows the ICC rules below. mat2 is not used
 for PNG because its rebuild re-renders the image, which converts palette and
 16-bit greyscale files to RGB and drops `gAMA`.
 
+PNG, GIF, WebP and MOV/MP4/HEIC files get a second pass that does not rely on
+ExifTool: only blocks needed to display or play the file are kept. Private PNG
+chunks, unknown GIF application extensions, unknown WebP chunks and unknown
+top-level ISO boxes are removed (ISO boxes are overwritten with zeros in place,
+so sample offsets stay valid), and a container that cannot be parsed fails
+instead of being reported clean. In PDFs, `/PieceInfo`, `/Metadata` streams and
+`/Thumb` thumbnails are removed from every object before the rebuild.
+
 ICC profiles are retained because removing them can change color rendering.
 Recognized standard color spaces (sRGB, Display P3, Adobe RGB, the generic
 profiles, …) are shared by countless files and are not identifying, so they
@@ -236,9 +245,11 @@ git push origin vX.Y.Z
   filesystem for atomic rename; dry-run uses the system temp area. metaclean
   fails instead of proceeding when private permissions cannot be enforced.
 - `--in-place` builds the clean file privately, verifies that the source has not
-  changed, preserves ownership/permissions/ACLs/extended attributes with the
-  host's native `cp`, creates the metadata-bearing `.bak`, and then renames into
-  place. Failure to preserve these attributes or create a hard-link backup
+  changed, preserves ownership/permissions/ACLs/system attributes with the
+  host's native `cp`, removes the identifying ones (macOS `com.apple.metadata:*`,
+  such as the download source, and `user.*` attributes; this needs `getfattr` and
+  `setfattr` from the `attr` package on Linux), creates the metadata-bearing `.bak`,
+  and then renames into place. Failure to preserve these attributes or create a hard-link backup
   aborts the commit; use the default `*_clean` mode on filesystems without hard
   links.
 - Final symlinks and user-controlled symlinks in parent path components are

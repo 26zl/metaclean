@@ -134,6 +134,7 @@ module Metaclean
 
       clean_stat = regular_stat!(cleaned)
       File.chmod((expected.mode & 0o7777) | 0o200, prepared)
+      strip_identifying_xattrs!(prepared)
       write_flags = File::WRONLY | File::TRUNC
       write_flags |= File::NOFOLLOW if defined?(File::NOFOLLOW)
       File.open(prepared, write_flags) do |out|
@@ -165,6 +166,43 @@ module Metaclean
       return if status.success?
 
       raise Error, "Could not preserve filesystem metadata for in-place output: #{err.strip}"
+    end
+
+    # cp copies every extended attribute, including the macOS download source and the Linux
+    # user.xdg.* origin URLs; ACLs and SELinux labels are not in these namespaces and stay.
+    def strip_identifying_xattrs!(path)
+      names = identifying_xattrs(path)
+      return if names.empty?
+
+      names.each do |name|
+        args = if RUBY_PLATFORM.include?('darwin')
+                 [find_executable('xattr'), '-d', name, path]
+               else
+                 [find_executable('setfattr'), '-x', name, path]
+               end
+        _out, err, status = Metaclean.capture3(*args)
+        raise Error, "Could not remove extended attribute #{name}: #{err.strip}" unless status.success?
+      end
+    end
+
+    def identifying_xattrs(path)
+      darwin = RUBY_PLATFORM.include?('darwin')
+      lister = find_executable(darwin ? 'xattr' : 'getfattr')
+      unless lister && (darwin || find_executable('setfattr'))
+        Display.warning 'getfattr/setfattr (package attr) not found - extended attributes (user.*) are kept as they were.'
+        return []
+      end
+
+      args = darwin ? [lister, path] : [lister, '--absolute-names', '-m', '^user\\.', path]
+      out, err, status = Metaclean.capture3(*args)
+      unless status.success?
+        return [] if err.match?(/not supported/i)
+
+        raise Error, "Could not list extended attributes: #{err.strip}"
+      end
+
+      names = out.lines.map(&:chomp).reject { |line| line.empty? || line.start_with?('#') }
+      darwin ? names.grep(/\A(?:com\.apple\.metadata:|user\.)/) : names
     end
 
     def find_executable(name)
