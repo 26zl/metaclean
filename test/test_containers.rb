@@ -90,7 +90,7 @@ class ContainersTest < Minitest::Test
     'RIFF'.b + [body.bytesize].pack('V') + body
   end
 
-  def test_webp_drops_xmp_exif_unknown_chunks_and_clears_the_xmp_flag
+  def test_webp_drops_xmp_and_unknown_chunks_and_clears_the_xmp_flag
     bytes = webp(webp_chunk('VP8X', "\x0C\0\0\0\0\0\0\0\0\0".b), webp_chunk('VP8L', "\x2F\0\0\0\0".b),
                  webp_chunk('XMP ', 'SECRET-XMP'), webp_chunk('SECR', 'SECRET'), webp_chunk('EXIF', 'Exif'))
     scrub('a.webp', bytes) do |result, out|

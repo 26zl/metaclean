@@ -62,7 +62,7 @@ module Metaclean
         end
       end
 
-      # Returns true when the extension was dropped.
+      # Returns :kept or :dropped.
       def copy_gif_extension(input, out)
         label = Containers.read_exact(input, 1, 'GIF extension').getbyte(0)
         blocks = read_sub_blocks(input)
