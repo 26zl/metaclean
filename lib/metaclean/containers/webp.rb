@@ -16,6 +16,7 @@ module Metaclean
         data = File.binread(path)
         riff_end = data.byteslice(4, 4).unpack1('V') + 8
         raise Error, 'WebP RIFF size exceeds the file' if riff_end > data.bytesize
+        raise Error, 'WebP RIFF size is too small' if riff_end < 12
 
         kept, dropped = filter_webp_chunks(data.byteslice(12, riff_end - 12), KEEP)
         changed = !dropped.empty? || riff_end < data.bytesize

@@ -110,6 +110,10 @@ class ContainersTest < Minitest::Test
     end
   end
 
+  def test_webp_with_an_impossible_riff_size_fails_closed
+    ["\0\0\0\0", "\x02\0\0\0", "\xFF\0\0\0"].each { |size| scrub_error('a.webp', "RIFF#{size}WEBPVP8L".b) }
+  end
+
   def bmff_box(type, payload, usertype: '')
     [8 + usertype.bytesize + payload.bytesize].pack('N') + type.b + usertype.b + payload.b
   end
