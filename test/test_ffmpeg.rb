@@ -140,4 +140,21 @@ class FfmpegTest < Minitest::Test
       end
     end
   end
+
+  def test_cover_art_in_mp4_is_refused_whether_flagged_or_remuxed_as_an_image_track
+    video = { 'codec_type' => 'video', 'codec_name' => 'h264', 'disposition' => { 'attached_pic' => 0 } }
+    flagged = { 'codec_type' => 'video', 'codec_name' => 'mjpeg', 'disposition' => { 'attached_pic' => 1 } }
+    remuxed = { 'codec_type' => 'video', 'codec_name' => 'mjpeg', 'disposition' => { 'attached_pic' => 0 } }
+    audio = { 'codec_type' => 'audio', 'codec_name' => 'aac' }
+    [[video, flagged], [video, remuxed]].each do |streams|
+      Metaclean::Ffmpeg.stub(:probe_structure, { streams: streams, chapters: 0 }) do
+        assert_raises(Metaclean::Error) { Metaclean::Ffmpeg.ensure_no_attached_pictures!('x.mp4') }
+      end
+    end
+    [[video, audio], [remuxed, audio]].each do |streams|
+      Metaclean::Ffmpeg.stub(:probe_structure, { streams: streams, chapters: 0 }) do
+        assert_nil Metaclean::Ffmpeg.ensure_no_attached_pictures!('x.mp4')
+      end
+    end
+  end
 end

@@ -98,6 +98,20 @@ module Metaclean
       raise Error, 'Matroska contains attachments or cover art whose nested metadata cannot be verified'
     end
 
+    # A cover picture is a separate image whose own EXIF/XMP/GPS neither ExifTool nor mat2 removes
+    # from MP4/MOV tracks and which the verification cannot read. mat2 remuxes it as a plain
+    # single-frame image track, so an image codec next to another video stream counts as one too.
+    def ensure_no_attached_pictures!(path)
+      streams = probe_structure(path)[:streams]
+      video_streams = streams.count { |stream| stream['codec_type'] == 'video' }
+      picture = streams.any? do |stream|
+        attached = stream['disposition'].is_a?(Hash) && stream['disposition']['attached_pic'].to_i == 1
+        attached || (stream['codec_type'] == 'video' && video_streams > 1 &&
+                     NESTED_IMAGE_CODECS.include?(stream['codec_name']))
+      end
+      raise Error, 'The file contains cover art whose nested metadata cannot be verified' if picture
+    end
+
     def ensure_structure_preserved!(before, after)
       before_signatures = stream_signatures(before[:streams])
       after_signatures = stream_signatures(after[:streams])

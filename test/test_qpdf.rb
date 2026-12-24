@@ -19,7 +19,9 @@ class QpdfTest < Minitest::Test
       f = File.join(d, 'doc.pdf')
       File.write(f, 'ORIG')
       writer = lambda do |*args|
-        if args.include?('--json-key=attachments')
+        if args.include?('--json=2')
+          ['{"qpdf":[{},{}]}', '', status(true, 0)]
+        elsif args.include?('--json-key=attachments')
           ['{"attachments":{}}', '', status(true, 0)]
         else
           File.write(args.last, 'REBUILT') unless args.include?('--check')
@@ -41,7 +43,9 @@ class QpdfTest < Minitest::Test
       f = File.join(d, 'doc.pdf')
       File.write(f, 'ORIG')
       writer = lambda do |*args|
-        if args.include?('--json-key=attachments')
+        if args.include?('--json=2')
+          ['{"qpdf":[{},{}]}', '', status(true, 0)]
+        elsif args.include?('--json-key=attachments')
           ['{"attachments":{}}', '', status(true, 0)]
         else
           File.write(args.last, 'REBUILT') unless args.include?('--check')
@@ -124,7 +128,9 @@ class QpdfTest < Minitest::Test
       file = File.join(d, 'doc.pdf')
       File.write(file, 'ORIG')
       writer = lambda do |*args|
-        if args.include?('--json-key=attachments')
+        if args.include?('--json=2')
+          ['{"qpdf":[{},{}]}', '', status(true, 0)]
+        elsif args.include?('--json-key=attachments')
           ['{"attachments":{}}', '', status(true, 0)]
         elsif args.include?('--check')
           ['', 'damaged', status(false, 2)]
@@ -140,6 +146,42 @@ class QpdfTest < Minitest::Test
         end
       end
       assert_equal 'ORIG', File.read(file)
+    end
+  end
+
+  PDF_WITH_PRIVATE_KEYS = begin
+    objects = [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Contents 4 0 R /Metadata 5 0 R ' \
+      '/PieceInfo << /App << /Private << /Secret (SECRET-PIECE) >> >> >> >>',
+      "<< /Length 0 >>\nstream\n\nendstream",
+      "<< /Type /Metadata /Subtype /XML /Length 12 >>\nstream\nSECRET-XMP!!\nendstream"
+    ]
+    body = +"%PDF-1.7\n"
+    offsets = objects.each_with_index.map do |object, index|
+      body.bytesize.tap { body << "#{index + 1} 0 obj\n#{object}\nendobj\n" }
+    end
+    xref = body.bytesize
+    body << "xref\n0 #{objects.size + 1}\n0000000000 65535 f \n"
+    offsets.each { |offset| body << format("%010d 00000 n \n", offset) }
+    body << "trailer\n<< /Size #{objects.size + 1} /Root 1 0 R >>\nstartxref\n#{xref}\n%%EOF\n"
+  end.freeze
+
+  def test_piece_info_and_object_metadata_are_removed_from_the_rebuilt_pdf
+    skip 'qpdf not installed' unless Metaclean::Qpdf.available?
+
+    Dir.mktmpdir do |d|
+      file = File.join(d, 'doc.pdf')
+      File.binwrite(file, PDF_WITH_PRIVATE_KEYS)
+      assert_equal true, Metaclean::Qpdf.rebuild!(file)
+      qdf = File.join(d, 'qdf.pdf')
+      assert system('qpdf', '--qdf', '--object-streams=disable', file, qdf, out: File::NULL, err: File::NULL)
+      text = File.binread(qdf)
+      refute_includes text, 'SECRET'
+      refute_includes text, '/PieceInfo'
+      refute_includes text, '/Metadata'
+      assert_includes text, '/MediaBox'
     end
   end
 end
