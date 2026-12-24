@@ -33,6 +33,17 @@ module PngChunks
     chunks
   end
 
+  def read_types(bytes)
+    types = []
+    pos = SIGNATURE.bytesize
+    while pos + 12 <= bytes.bytesize
+      length, type = bytes.byteslice(pos, 8).unpack('Na4')
+      types << type
+      pos += 12 + length
+    end
+    types
+  end
+
   def chunk(type, data)
     [data.bytesize].pack('N') + type.b + data.b + [Zlib.crc32(type.b + data.b)].pack('N')
   end
