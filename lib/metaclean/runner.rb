@@ -238,6 +238,10 @@ module Metaclean
         Ffmpeg.strip!(path)
         Display.info '  ✓ ffmpeg'
         { tool: :ffmpeg, ok: true }
+      when :containers
+        result = Containers.scrub!(path)
+        Display.info result == :scrubbed ? '  ✓ unknown blocks removed' : '  ✓ container blocks checked'
+        { tool: :containers, ok: true, supplementary: true }
       end
     rescue Error, SystemCallError => e
       msg = Display.truncate(e.message.gsub(/\s+/, ' ').strip, 200)
@@ -266,7 +270,7 @@ module Metaclean
     end
 
     def tools_succeeded?(tool_results)
-      tool_results.any? { |r| r[:ok] && !r[:skipped] }
+      tool_results.any? { |r| r[:ok] && !r[:skipped] && !r[:supplementary] }
     end
 
     def tool_errored?(tool_results)

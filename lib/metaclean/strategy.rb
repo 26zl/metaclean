@@ -82,6 +82,7 @@ module Metaclean
         tools << :mat2 if Mat2.supports?(path) && !MAT2_DEGRADES.include?(ext)
       end
 
+      tools << :containers if Containers.kind(path)
       tools
     end
 

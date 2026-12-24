@@ -120,6 +120,47 @@ class IntegrationTest < Minitest::Test
     end
   end
 
+  def test_blocks_exiftool_does_not_know_are_removed_end_to_end
+    skip 'exiftool not installed' unless Metaclean::Exiftool.available?
+
+    Dir.mktmpdir do |d|
+      png = File.join(d, 'private.png')
+      File.binwrite(png, PngChunks::SIGNATURE +
+        PngChunks.chunk('IHDR', [1, 1, 8, 2, 0, 0, 0].pack('NNCCCCC')) + PngChunks.chunk('prVt', 'SECRET-CHUNK') +
+        PngChunks.chunk('IDAT', Zlib::Deflate.deflate("\0\0\0\0")) + PngChunks.chunk('IEND', ''))
+      gif = File.join(d, 'private.gif')
+      File.binwrite(gif, ['GIF89a', [1, 1, 0x80, 0, 0].pack('vvCCC'), "\0\0\0\xFF\xFF\xFF",
+                          "\x21\xFF\x0BSECRET-APP1\x01\x01\x00", "\x2C", [0, 0, 1, 1, 0].pack('vvvvC'),
+                          "\x02\x02\x44\x01\x00", "\x3B"].map(&:b).join)
+      [png, gif].each do |file|
+        result = nil
+        capture_io { result = Metaclean::Runner.new({}).send(:clean_one, file, index: 1, total: 1) }
+        assert_equal :cleaned, result[:status], file
+        refute_includes File.binread(file.sub(/\.(\w+)\z/, '_clean.\\1')), 'SECRET', file
+      end
+    end
+  end
+
+  def test_mp4_with_a_cover_picture_fails_closed_instead_of_keeping_its_exif
+    skip 'ffmpeg/exiftool/mat2 not installed' unless all_tools_available?
+
+    Dir.mktmpdir do |d|
+      cover = File.join(d, 'cover.jpg')
+      File.binwrite(cover, TINY_JPEG.unpack1('m0'))
+      system('exiftool', '-q', '-overwrite_original', '-Artist=SECRET-COVER', cover, exception: true)
+      file = File.join(d, 'cover.mp4')
+      ok = system('ffmpeg', '-v', 'error', '-nostdin', '-f', 'lavfi', '-i', 'testsrc=size=64x64:d=1:r=5', '-i', cover,
+                  '-map', '0', '-map', '1', '-c:v:0', 'mpeg4', '-c:v:1', 'copy', '-disposition:v:1', 'attached_pic',
+                  file, out: File::NULL, err: File::NULL)
+      skip 'ffmpeg could not generate an mp4 with cover art' unless ok && File.exist?(file)
+
+      result = nil
+      capture_io { result = Metaclean::Runner.new({}).send(:clean_one, file, index: 1, total: 1) }
+      refute_equal :cleaned, result[:status]
+      refute File.exist?(File.join(d, 'cover_clean.mp4'))
+    end
+  end
+
   def test_png_keeps_orientation_and_a_standard_icc_profile_while_removing_identity
     skip 'exiftool not installed' unless Metaclean::Exiftool.available?
 
@@ -289,7 +330,7 @@ class IntegrationTest < Minitest::Test
     end
   end
 
-  def test_in_place_preserves_extended_attributes_on_macos
+  def test_in_place_drops_download_origin_but_keeps_other_attributes_on_macos
     skip 'macOS xattr test' unless RUBY_PLATFORM.include?('darwin') && File.executable?('/usr/bin/xattr')
 
     Dir.mktmpdir do |dir|
@@ -297,6 +338,8 @@ class IntegrationTest < Minitest::Test
       File.binwrite(file, TINY_JPEG.unpack1('m0'))
       system('exiftool', '-q', '-overwrite_original', '-Artist=Jane', file, exception: true)
       system('/usr/bin/xattr', '-w', 'com.metaclean.test', 'preserve-me', file, exception: true)
+      system('/usr/bin/xattr', '-w', 'com.apple.metadata:kMDItemWhereFroms', 'origin', file, exception: true)
+      system('/usr/bin/xattr', '-w', 'user.note', 'private', file, exception: true)
       system('chmod', '+a', 'everyone deny execute', file, exception: true)
       acl_before = IO.popen(['ls', '-le', file], &:read).lines.drop(1).map(&:strip)
 
@@ -308,11 +351,14 @@ class IntegrationTest < Minitest::Test
       assert_includes err, "Backup with original metadata: #{file}.bak"
       value = IO.popen(['/usr/bin/xattr', '-p', 'com.metaclean.test', file], &:read).strip
       assert_equal 'preserve-me', value
+      remaining = IO.popen(['/usr/bin/xattr', file], &:read).lines.map(&:strip)
+      refute_includes remaining, 'com.apple.metadata:kMDItemWhereFroms'
+      refute_includes remaining, 'user.note'
       assert_equal acl_before, IO.popen(['ls', '-le', file], &:read).lines.drop(1).map(&:strip)
     end
   end
 
-  def test_in_place_preserves_linux_acl_and_extended_attributes
+  def test_in_place_drops_user_attributes_but_keeps_the_acl_on_linux
     needed = %w[setfattr getfattr setfacl getfacl]
     skip 'Linux attr/acl tools not installed' unless RUBY_PLATFORM.include?('linux') && needed.all? { |tool| executable?(tool) }
 
@@ -327,8 +373,8 @@ class IntegrationTest < Minitest::Test
       result = nil
       capture_io { result = Metaclean::Runner.new(in_place: true).send(:clean_one, file, index: 1, total: 1) }
       assert_equal :cleaned, result[:status]
-      value = IO.popen(['getfattr', '--only-values', '-n', 'user.metaclean.test', file], &:read).strip
-      assert_equal 'preserve-me', value
+      attributes = IO.popen(['getfattr', '--absolute-names', '-d', file], &:read)
+      refute_includes attributes, 'user.metaclean.test'
       assert_equal acl_before, IO.popen(['getfacl', '-cp', file], &:read)
     end
   end

@@ -13,6 +13,17 @@ class StrategyTest < Minitest::Test
     S.privacy_residual(hash, **options)
   end
 
+  def test_container_pass_is_added_by_content_not_by_extension
+    Dir.mktmpdir do |dir|
+      png = File.join(dir, 'photo.jpg')
+      File.binwrite(png, "\x89PNG\r\n\x1a\n#{'x' * 20}")
+      assert_equal %i[exiftool containers], S.tools_for(png)
+      plain = File.join(dir, 'photo.png')
+      File.binwrite(plain, 'not an image')
+      assert_equal %i[exiftool], S.tools_for(plain)
+    end
+  end
+
   def test_gps_group_flagged
     refute_empty residual('GPS:GPSLatitude' => 59.9)
   end
